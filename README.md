@@ -70,8 +70,10 @@ The script:
    "Send to TideDrop" for files, between your PCs and phone through your own server; it starts
    at login and is set up in Liquid Settings → TideDrop), **Liquid Settings** and **Liquid
    Widgets** (a macOS-style calendar widget for the desktop with your Google Calendar events,
-   which also show in the top bar's clock menu; link Google in Liquid Settings → Internet
-   Accounts and add the widget in Liquid Settings → Widgets → Calendar);
+   which also show in the top bar's clock menu; add your own Google sign-in client and link
+   Google in Liquid Settings → Internet Accounts, see the
+   [liquid-widgets README](https://github.com/liquid-de/liquid-widgets#google-sign-in), and add
+   the widget in Liquid Settings → Widgets → Calendar);
 8. runs the **Liquid Glass** theme's own installer, which installs what's missing of Kvantum
    (pacman), the WhiteSur GTK theme, icons and cursors and Apple's SF Pro and SF Mono fonts
    (AUR [`apple-sf-fonts`](https://aur.archlinux.org/packages/apple-sf-fonts), which downloads

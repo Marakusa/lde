@@ -350,6 +350,8 @@ install_widgets() {
     build_and_install widgets
     stop_calendar_service
     ok "Installed"
+    info "For Google Calendar, add your own Google sign-in client in Liquid Settings → Internet Accounts"
+    info "(how: https://github.com/liquid-de/liquid-widgets#google-sign-in)."
 }
 
 # TideDrop: the tidedropd daemon (clipboard sync, tray icon, file sending) and the "Send to
