@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # LiquidDE installer: downloads, builds and installs the LiquidDE parts on a KDE Plasma 6 desktop.
 #
-#   Liquid Shell     dock, top bar and the liquidglass KWin effect   (github.com/Marakusa/liquid-dock)
+#   Liquid Shell     dock, top bar and the liquidglass KWin effect   (github.com/liquid-de/liquid-dock)
 #   Rounded Corners  rounded window corners (KWin effect, by Matin Lotfaliei)
 #                                                    (github.com/matinlotfali/KDE-Rounded-Corners)
-#   Scouter          file manager                                     (github.com/Marakusa/scouter)
+#   Scouter          file manager                                     (github.com/liquid-de/scouter)
 #   TideDrop         end-to-end encrypted shared clipboard and file sending between your
-#                    devices, through your own server               (github.com/Marakusa/tidedrop)
-#   Liquid Settings  settings app                                     (github.com/Marakusa/liquid-settings)
-#   Liquid Glass     global theme: colours, Kvantum, icons, wallpaper (github.com/Marakusa/liquid-glass-theme)
+#                    devices, through your own server               (github.com/liquid-de/tidedrop)
+#   Liquid Settings  settings app                                     (github.com/liquid-de/liquid-settings)
+#   Liquid Glass     global theme: colours, Kvantum, icons, wallpaper (github.com/liquid-de/liquid-glass-theme)
 #   Terminal         fish as your shell with a macOS-style prompt, Konsole without its toolbar
 #
 # After installing it sets up the desktop: Scouter as the default file manager and in the dock
@@ -21,7 +21,7 @@ set -euo pipefail
 GITHUB="https://github.com"
 SRC_DIR="${LIQUIDDE_SRC:-${XDG_DATA_HOME:-$HOME/.local/share}/liquidde/src}"
 CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}"
-SCRIPT_URL="https://marakusa.github.io/lde/install.sh"
+SCRIPT_URL="https://liquid-de.github.io/lde/install.sh"
 
 # How to run this script again: from the file, or with curl when it was piped into bash.
 if [[ -f ${BASH_SOURCE[0]:-} ]]; then RERUN="bash ${BASH_SOURCE[0]}"; else RERUN="curl -fsSL $SCRIPT_URL | bash -s --"; fi
@@ -31,12 +31,12 @@ if [[ -f ${BASH_SOURCE[0]:-} ]]; then RERUN="bash ${BASH_SOURCE[0]}"; else RERUN
 ALL_PARTS=(dock corners scouter tidedrop settings theme terminal)
 
 declare -A REPO=(
-    [dock]=Marakusa/liquid-dock
+    [dock]=liquid-de/liquid-dock
     [corners]=matinlotfali/KDE-Rounded-Corners
-    [scouter]=Marakusa/scouter
-    [tidedrop]=Marakusa/tidedrop
-    [settings]=Marakusa/liquid-settings
-    [theme]=Marakusa/liquid-glass-theme
+    [scouter]=liquid-de/scouter
+    [tidedrop]=liquid-de/tidedrop
+    [settings]=liquid-de/liquid-settings
+    [theme]=liquid-de/liquid-glass-theme
 )
 declare -A NAME=(
     [dock]="Liquid Shell (dock, top bar, glass effect)"

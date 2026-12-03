@@ -2,11 +2,11 @@
 
 Customized Liquid Glass shell, dock, and apps for KDE Plasma based Linux desktops.
 
-<li><a href="https://github.com/Marakusa/liquid-glass-theme">Liquid Glass (Plasma Theme)</a></li>
-<li><a href="https://github.com/Marakusa/liquid-dock">Liquid Dock</a></li>
-<li><a href="https://github.com/Marakusa/scouter">Scouter (File Manager)</a></li>
-<li><a href="https://github.com/Marakusa/tidedrop">TideDrop (Shared Clipboard)</a></li>
-<li><a href="https://github.com/Marakusa/liquid-settings">Liquid Settings (Settings Manager)</a></li>
+<li><a href="https://github.com/liquid-de/liquid-glass-theme">Liquid Glass (Plasma Theme)</a></li>
+<li><a href="https://github.com/liquid-de/liquid-dock">Liquid Dock</a></li>
+<li><a href="https://github.com/liquid-de/scouter">Scouter (File Manager)</a></li>
+<li><a href="https://github.com/liquid-de/tidedrop">TideDrop (Shared Clipboard)</a></li>
+<li><a href="https://github.com/liquid-de/liquid-settings">Liquid Settings (Settings Manager)</a></li>
 
 Also installs [KDE Rounded Corners](https://github.com/matinlotfali/KDE-Rounded-Corners) by Matin Lotfaliei, a KWin effect that rounds the corners of your windows.
 
@@ -26,31 +26,31 @@ Also installs [KDE Rounded Corners](https://github.com/matinlotfali/KDE-Rounded-
 ### With the script
 
 ```sh
-curl -fsSL https://marakusa.github.io/lde/install.sh | bash
+curl -fsSL https://liquid-de.github.io/lde/install.sh | bash
 ```
 
 To pass options when piping, put them after `bash -s --`:
 
 ```sh
-curl -fsSL https://marakusa.github.io/lde/install.sh | bash -s -- --skip theme
+curl -fsSL https://liquid-de.github.io/lde/install.sh | bash -s -- --skip theme
 ```
 
 If you'd rather read the script before running it, download it first, or clone this repo:
 
 ```sh
-curl -fsSL https://marakusa.github.io/lde/install.sh -o install.sh
+curl -fsSL https://liquid-de.github.io/lde/install.sh -o install.sh
 less install.sh
 bash install.sh
 ```
 
 ```sh
-git clone https://github.com/Marakusa/lde.git
+git clone https://github.com/liquid-de/lde.git
 cd lde
 bash install.sh
 ```
 
 The commands below use `bash install.sh`; with the one-liner, use
-`curl -fsSL https://marakusa.github.io/lde/install.sh | bash -s -- <options>` instead.
+`curl -fsSL https://liquid-de.github.io/lde/install.sh | bash -s -- <options>` instead.
 
 The script:
 
@@ -104,7 +104,7 @@ end of it.
 The theme installer's own options are `--layout` / `--no-layout` (replace / keep your panels and
 desktop widgets; it asks, default yes), `--tweaks` / `--no-tweaks` (blur, Magic Lamp, Rounded
 Corners settings that match the theme, faster animations; it asks, default yes) and `--no-apply`
-(copy the files only). See the [theme's README](https://github.com/Marakusa/liquid-glass-theme#install).
+(copy the files only). See the [theme's README](https://github.com/liquid-de/liquid-glass-theme#install).
 
 ### After installing
 
@@ -148,7 +148,7 @@ Each repo can be installed on its own. The build dependencies are listed in each
 
 ```sh
 # Liquid Shell: dock, top bar and glass effect
-git clone https://github.com/Marakusa/liquid-dock.git && cd liquid-dock
+git clone https://github.com/liquid-de/liquid-dock.git && cd liquid-dock
 cmake -B build -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_BUILD_TYPE=RelWithDebInfo
 cmake --build build
 sudo cmake --install build
@@ -166,14 +166,14 @@ qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect kwin4_effect_shapec
 
 # Scouter (file manager), TideDrop (shared clipboard; needs libsodium and qtkeychain-qt6) and Liquid Settings
 for repo in scouter tidedrop liquid-settings; do
-    git clone "https://github.com/Marakusa/$repo.git"
+    git clone "https://github.com/liquid-de/$repo.git"
     cmake -S "$repo" -B "$repo/build" -G Ninja -DCMAKE_INSTALL_PREFIX=/usr -DBUILD_TESTING=OFF
     cmake --build "$repo/build"
     sudo cmake --install "$repo/build"
 done
 
 # Liquid Glass theme
-git clone https://github.com/Marakusa/liquid-glass-theme.git
+git clone https://github.com/liquid-de/liquid-glass-theme.git
 cd liquid-glass-theme && ./install.sh
 ```
 
