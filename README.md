@@ -16,9 +16,10 @@ Also installs [KDE Rounded Corners](https://github.com/matinlotfali/KDE-Rounded-
 - **KDE Plasma 6 on Wayland.** The dock, its glass effect and the rounded corners live in KWin,
   and the script builds them for Wayland, so they don't work on X11. Pick "Plasma (Wayland)" at the login screen. Liquid Shell is built and tested against
   KWin 6.8 and Qt 6.12; older versions may not build.
-- **A distribution with recent KDE packages.** The script installs build dependencies on Arch
-  (and CachyOS, EndeavourOS, Manjaro), Fedora and openSUSE Tumbleweed. Elsewhere it lists what
-  to install and you do that yourself.
+- **An Arch-based distribution** (Arch, CachyOS, EndeavourOS, Manjaro). For now the script
+  only supports these; it installs everything with `pacman`, and the theme's AUR packages with
+  `yay`, which it installs if it's missing. On other distributions, install the parts
+  [by hand](#by-hand).
 - **sudo**, to install packages and the apps into `/usr`. Don't run the script as root.
 
 ### With the script
@@ -53,17 +54,23 @@ The commands below use `bash install.sh`; with the one-liner, use
 The script:
 
 1. checks that this is Plasma 6 (and warns if the session isn't Wayland);
-2. installs the build dependencies with `pacman`, `dnf` or `zypper`, after asking;
+2. installs the build dependencies with `pacman`, and `yay` (for the theme's AUR packages) if
+   it's missing: from your repositories where it's there (CachyOS, EndeavourOS, Manjaro),
+   otherwise built from the AUR (`yay-bin`). It asks first;
 3. clones each repo into `~/.local/share/liquidde/src/` (or pulls the latest changes if it's
    already there);
 4. builds and installs **Liquid Shell** (dock, top bar and the `liquidglass` KWin effect), loads
    the effect into the running KWin, starts the dock and offers to start it at login;
 5. builds and installs **KDE Rounded Corners** and turns it on in the running KWin (its settings
    are in System Settings → Window Management → Desktop Effects → Rounded Corners);
-6. builds and installs **Scouter** and **Liquid Settings**;
-7. runs the **Liquid Glass** theme's own installer, which installs Kvantum and the WhiteSur
-   GTK theme, icons and cursors if they're missing, backs up your current settings to
-   `~/.config/liquid-glass-backup/`, and applies the theme. It asks before replacing your panels.
+6. sets up **automatic effect rebuilds** (see below), after asking;
+7. builds and installs **Scouter** and **Liquid Settings**;
+8. runs the **Liquid Glass** theme's own installer, which installs what's missing of Kvantum
+   (pacman), the WhiteSur GTK theme, icons and cursors and Apple's SF Pro and SF Mono fonts
+   (AUR [`apple-sf-fonts`](https://aur.archlinux.org/packages/apple-sf-fonts), which downloads
+   them from Apple; Apple's font licence applies), backs up your current settings to
+   `~/.config/liquid-glass-backup/`, and applies the theme, with SF Pro Display 10 as the UI
+   font and SF Mono 10 as the fixed-width font. It asks before replacing your panels.
 
 Build output goes to `build.log` in each repo's folder; if a build fails, the script shows the
 end of it.
@@ -72,6 +79,7 @@ end of it.
 |---|---|
 | `-y`, `--yes` | No questions: install dependencies, start the dock at login, apply the theme |
 | `--no-deps` | Don't install build dependencies with the package manager |
+| `--no-auto-rebuild` | Don't set up automatic rebuilds of the KWin effects |
 | `--only dock,theme` | Only these parts (`dock`, `corners`, `scouter`, `settings`, `theme`) |
 | `--skip theme` | Everything except these parts |
 | `--src DIR` | Keep the sources somewhere else |
@@ -88,14 +96,34 @@ top bar), `--tweaks` (blur, Magic Lamp, Rounded Corners settings that match the 
   `systemctl --user restart plasma-plasmashell`, then right-click the desktop →
   **Add Panel → Liquid Shell Top Bar**, and remove your old top panel.
 - Log out and back in once, and restart open apps so they pick up the Kvantum and GTK styles.
-- **After every KWin update, rebuild the KWin effects.** KWin won't load an effect built for
-  another version, so the dock loses its glass and windows get square corners again:
-
-  ```sh
-  bash install.sh --only dock,corners
-  ```
-
 - To update everything, run `bash install.sh` again.
+
+### KWin and Qt updates
+
+KWin only loads effects built for its exact version, and the effects use Qt's private API, so
+after a KWin or Qt update the dock would lose its glass and windows their rounded corners until
+the effects are rebuilt. The script sets that up to happen on its own:
+
+- A **pacman hook** rebuilds the effects right after pacman (or yay) updates `kwin` or
+  `qt6-base`. You see the build in pacman's output.
+- As a fallback, `liquidde-effects.service` checks at boot, before the login screen, whether
+  KWin or Qt changed since the last build, and rebuilds the effects if so. That covers updates
+  from Discover and a rebuild that failed. When nothing changed it finishes at once; otherwise
+  the login screen waits for the build (a few minutes).
+
+The rebuild uses the sources in `~/.local/share/liquidde/src/`, built as you and installed as
+root. If a build fails, it pulls the latest source and tries once more; the effects are then
+checked again at the next boot. To see what happened, or to rebuild by hand:
+
+```sh
+journalctl -b -u liquidde-effects
+sudo liquidde-rebuild-effects --force
+```
+
+The parts installed are `/usr/local/bin/liquidde-rebuild-effects`,
+`/etc/liquidde/effects.conf`, `/etc/systemd/system/liquidde-effects.service` and
+`/etc/pacman.d/hooks/90-liquidde-effects.hook`. Uninstalling the dock and Rounded Corners
+removes them.
 
 ### By hand
 
@@ -139,6 +167,6 @@ bash install.sh --uninstall
 ```
 
 This removes the files the apps and effects installed (from each build's `install_manifest.txt`),
-the dock's autostart entry and the theme files. Your settings from before the theme are in
+the automatic effect rebuilds, the dock's autostart entry and the theme files. Your settings from before the theme are in
 `~/.config/liquid-glass-backup/`, and the sources stay in `~/.local/share/liquidde/src/`. If
 you added the Liquid Shell Top Bar, remove that panel yourself (right-click it → Remove Panel).

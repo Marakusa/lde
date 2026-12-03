@@ -57,10 +57,9 @@
         </div>
 
         <h2>Install</h2>
-        <p>You need KDE Plasma 6 on Wayland. The script installs the build dependencies on Arch (CachyOS, EndeavourOS, Manjaro), Fedora and openSUSE Tumbleweed, then builds and installs the dock, KDE Rounded Corners, Scouter, Liquid Settings and the theme.</p>
+        <p>You need KDE Plasma 6 on Wayland and, for now, an Arch-based distribution (Arch, CachyOS, EndeavourOS, Manjaro). The script installs the dependencies with pacman and yay, then builds and installs the dock, KDE Rounded Corners, Scouter, Liquid Settings and the theme with Apple's SF fonts.</p>
 <pre><code>curl -fsSL <a href="install.sh">https://marakusa.github.io/lde/install.sh</a> | bash</code></pre>
-        <p>Run it again to update. After a KWin update, rebuild the KWin effects:</p>
-<pre><code>curl -fsSL https://marakusa.github.io/lde/install.sh | bash -s -- --only dock,corners</code></pre>
+        <p>Run it again to update. The dock's glass and the rounded corners rebuild themselves after KWin and Qt updates, so there's nothing to do then.</p>
         <p>Options, installing by hand and uninstalling: see the <a href="https://github.com/Marakusa/lde#install">install guide</a>.</p>
     </section>
 </body>
