@@ -5,6 +5,8 @@
 #   Rounded Corners  rounded window corners (KWin effect, by Matin Lotfaliei)
 #                                                    (github.com/matinlotfali/KDE-Rounded-Corners)
 #   Scouter          file manager                                     (github.com/Marakusa/scouter)
+#   TideDrop         end-to-end encrypted shared clipboard and file sending between your
+#                    devices, through your own server               (github.com/Marakusa/tidedrop)
 #   Liquid Settings  settings app                                     (github.com/Marakusa/liquid-settings)
 #   Liquid Glass     global theme: colours, Kvantum, icons, wallpaper (github.com/Marakusa/liquid-glass-theme)
 #
@@ -22,12 +24,13 @@ if [[ -f ${BASH_SOURCE[0]:-} ]]; then RERUN="bash ${BASH_SOURCE[0]}"; else RERUN
 
 # Install order matters: the theme's panel layout uses the top bar from Liquid Shell, and its
 # KWin tweaks configure Rounded Corners, if they're there.
-ALL_PARTS=(dock corners scouter settings theme)
+ALL_PARTS=(dock corners scouter tidedrop settings theme)
 
 declare -A REPO=(
     [dock]=Marakusa/liquid-dock
     [corners]=matinlotfali/KDE-Rounded-Corners
     [scouter]=Marakusa/scouter
+    [tidedrop]=Marakusa/tidedrop
     [settings]=Marakusa/liquid-settings
     [theme]=Marakusa/liquid-glass-theme
 )
@@ -35,6 +38,7 @@ declare -A NAME=(
     [dock]="Liquid Shell (dock, top bar, glass effect)"
     [corners]="KDE Rounded Corners (window corners effect)"
     [scouter]="Scouter (file manager)"
+    [tidedrop]="TideDrop (shared clipboard)"
     [settings]="Liquid Settings (settings app)"
     [theme]="Liquid Glass (Plasma theme)"
 )
@@ -48,7 +52,8 @@ usage() {
 Usage: bash install.sh [options] [-- theme options]
 
 Downloads, builds and installs LiquidDE: Liquid Shell (dock, top bar and glass effect),
-KDE Rounded Corners, Scouter, Liquid Settings and the Liquid Glass theme. Run it again to update everything.
+KDE Rounded Corners, Scouter, TideDrop (shared clipboard), Liquid Settings and the Liquid Glass
+theme. Run it again to update everything.
 
   -y, --yes           Don't ask questions (install dependencies, start the dock at login)
       --no-deps       Don't install build dependencies with the package manager
@@ -138,7 +143,7 @@ done
 (( ${#PARTS[@]} )) || die "nothing to do: --only/--skip left no parts"
 
 wants() { [[ " ${PARTS[*]} " == *" $1 "* ]]; }
-needs_build() { wants dock || wants corners || wants scouter || wants settings; }
+needs_build() { wants dock || wants corners || wants scouter || wants tidedrop || wants settings; }
 srcdir() { printf '%s/%s' "$SRC_DIR" "${REPO[$1]##*/}"; }
 
 # ---------------------------------------------------------------- checks
@@ -183,6 +188,8 @@ pacman_pkgs() {
     wants scouter && pk+=(ki18n kxmlgui kparts kconfigwidgets kcolorscheme kiconthemes kbookmarks
                           solid kitemviews kwidgetsaddons kdbusaddons kfilemetadata baloo
                           baloo-widgets kcompletion kjobwidgets kio kservice)
+    wants tidedrop && pk+=(libsodium qtkeychain-qt6 qt6-websockets kcoreaddons kconfig ki18n
+                           kguiaddons knotifications kstatusnotifieritem prison)
     wants settings && pk+=(kcoreaddons ki18n kconfig kconfigwidgets kcolorscheme kiconthemes
                            kwindowsystem kdbusaddons kservice kio solid networkmanager-qt bluez-qt
                            pulseaudio-qt libkscreen)
@@ -313,6 +320,25 @@ install_dock() {
 
 install_app() { fetch "$1"; build_and_install "$1"; ok "Installed"; }
 
+# TideDrop: the tidedropd daemon (clipboard sync, tray icon, file sending) and the "Send to
+# TideDrop" entry in Dolphin's and Scouter's context menus. It starts at login from
+# /etc/xdg/autostart; the top bar and Liquid Settings start it through D-Bus too.
+install_tidedrop() {
+    fetch tidedrop
+    build_and_install tidedrop
+
+    # Restart a running daemon so it's the new version.
+    if pgrep -x tidedropd >/dev/null; then
+        pkill -x tidedropd || true
+        for _ in {1..30}; do pgrep -x tidedropd >/dev/null || break; sleep 0.1; done
+    fi
+    if [[ -n ${WAYLAND_DISPLAY:-}${DISPLAY:-} ]]; then
+        (setsid tidedropd </dev/null >/dev/null 2>&1 &) && ok "Started TideDrop"
+    fi
+    info "TideDrop needs a TideDrop server (yours, or one you've been invited to):"
+    info "see $GITHUB/${REPO[tidedrop]}#server. Set it up in Liquid Settings → TideDrop."
+}
+
 install_corners() {
     fetch corners
     build_and_install corners
@@ -359,6 +385,12 @@ uninstall_part() {
             uninstall_cmake corners
             ;;
         scouter|settings) uninstall_cmake "$1" ;;
+        tidedrop)
+            pkill -x tidedropd 2>/dev/null || true
+            uninstall_cmake tidedrop
+            info "This device is still in your TideDrop group. To leave it, run TideDrop again and choose"
+            info "Leave, or remove this device from another one. Its keys are in KWallet (folder TideDrop)."
+            ;;
         theme)
             if [[ -f "$(srcdir theme)/install.sh" ]]; then
                 with_tty bash "$(srcdir theme)/install.sh" --uninstall
@@ -596,6 +628,7 @@ for p in "${PARTS[@]}"; do
         dock) install_dock ;;
         corners) install_corners ;;
         scouter|settings) install_app "$p" ;;
+        tidedrop) install_tidedrop ;;
         theme) install_theme ;;
     esac
 done
@@ -620,6 +653,7 @@ if { wants dock || wants corners; } && [[ -e $REBUILD_CONF ]]; then
     echo
 fi
 wants scouter && info "Scouter is in your app menu (or run: scouter)."
+wants tidedrop && info "TideDrop: set it up in Liquid Settings → TideDrop, or from its icon in the top bar."
 wants settings && info "Liquid Settings is in your app menu (or run: liquid-settings)."
 info "Log out and back in once so everything picks up the new look."
 info "To update later, run this again: ${RERUN% -s --}"
