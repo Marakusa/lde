@@ -8,6 +8,8 @@
 #   TideDrop         end-to-end encrypted shared clipboard and file sending between your
 #                    devices, through your own server               (github.com/liquid-de/tidedrop)
 #   Liquid Settings  settings app                                     (github.com/liquid-de/liquid-settings)
+#   Liquid Widgets   desktop calendar widget with Google Calendar, and the events in the top
+#                    bar's calendar                                    (github.com/liquid-de/liquid-widgets)
 #   Liquid Glass     global theme: colours, Kvantum, icons, wallpaper (github.com/liquid-de/liquid-glass-theme)
 #   Terminal         fish as your shell with a macOS-style prompt, Konsole without its toolbar
 #
@@ -28,7 +30,7 @@ if [[ -f ${BASH_SOURCE[0]:-} ]]; then RERUN="bash ${BASH_SOURCE[0]}"; else RERUN
 
 # Install order matters: the theme's panel layout uses the top bar from Liquid Shell, and its
 # KWin tweaks configure Rounded Corners, if they're there.
-ALL_PARTS=(dock corners scouter tidedrop settings theme terminal)
+ALL_PARTS=(dock corners scouter tidedrop settings widgets theme terminal)
 
 declare -A REPO=(
     [dock]=liquid-de/liquid-dock
@@ -36,6 +38,7 @@ declare -A REPO=(
     [scouter]=liquid-de/scouter
     [tidedrop]=liquid-de/tidedrop
     [settings]=liquid-de/liquid-settings
+    [widgets]=liquid-de/liquid-widgets
     [theme]=liquid-de/liquid-glass-theme
 )
 declare -A NAME=(
@@ -44,6 +47,7 @@ declare -A NAME=(
     [scouter]="Scouter (file manager)"
     [tidedrop]="TideDrop (shared clipboard)"
     [settings]="Liquid Settings (settings app)"
+    [widgets]="Liquid Widgets (calendar widget, Google Calendar)"
     [theme]="Liquid Glass (Plasma theme)"
     [terminal]="Terminal (fish prompt, Konsole)"
 )
@@ -57,7 +61,8 @@ usage() {
 Usage: bash install.sh [options] [-- theme options]
 
 Downloads, builds and installs LiquidDE: Liquid Shell (dock, top bar and glass effect),
-KDE Rounded Corners, Scouter, TideDrop (shared clipboard), Liquid Settings and the Liquid Glass
+KDE Rounded Corners, Scouter, TideDrop (shared clipboard), Liquid Settings, Liquid Widgets
+(calendar widget with Google Calendar) and the Liquid Glass
 theme, and sets up the terminal (fish with a macOS-style prompt, Konsole without its toolbar).
 Then it sets up the desktop: Scouter as the default file manager and in the dock, the dock's
 pinned apps and the panels (only the Liquid Shell top bar). Run it again to update everything.
@@ -153,7 +158,7 @@ done
 (( ${#PARTS[@]} )) || die "nothing to do: --only/--skip left no parts"
 
 wants() { [[ " ${PARTS[*]} " == *" $1 "* ]]; }
-needs_build() { wants dock || wants corners || wants scouter || wants tidedrop || wants settings; }
+needs_build() { wants dock || wants corners || wants scouter || wants tidedrop || wants settings || wants widgets; }
 srcdir() { printf '%s/%s' "$SRC_DIR" "${REPO[$1]##*/}"; }
 
 # ---------------------------------------------------------------- checks
@@ -205,6 +210,7 @@ pacman_pkgs() {
     wants settings && pk+=(kcoreaddons ki18n kconfig kconfigwidgets kcolorscheme kiconthemes
                            kwindowsystem kdbusaddons kservice kio solid networkmanager-qt bluez-qt
                            pulseaudio-qt libkscreen)
+    wants widgets && pk+=(qt6-networkauth qtkeychain-qt6 kconfig kcoreaddons ki18n libplasma kirigami)
     wants terminal && pk+=(fish)
     printf '%s\n' "${pk[@]}" | sort -u
 }
@@ -333,6 +339,15 @@ install_dock() {
 
 install_app() { fetch "$1"; build_and_install "$1"; ok "Installed"; }
 
+# The calendar widget, the top bar's events and the liquid-calendard service. A running service
+# is restarted so it's the new version (D-Bus starts it again when something asks).
+install_widgets() {
+    fetch widgets
+    build_and_install widgets
+    pkill -x liquid-calendard 2>/dev/null || true
+    ok "Installed"
+}
+
 # TideDrop: the tidedropd daemon (clipboard sync, tray icon, file sending) and the "Send to
 # TideDrop" entry in Dolphin's and Scouter's context menus. It starts at login from
 # /etc/xdg/autostart; the top bar and Liquid Settings start it through D-Bus too.
@@ -405,6 +420,12 @@ uninstall_part() {
             uninstall_cmake scouter
             ;;
         settings) uninstall_cmake settings ;;
+        widgets)
+            pkill -x liquid-calendard 2>/dev/null || true
+            uninstall_cmake widgets
+            info "Remove the calendar widget from your desktop yourself if you added it. Your Google login"
+            info "stays in KWallet (folder \"LiquidDE Calendar\"); unlink it first in Liquid Settings → Internet Accounts."
+            ;;
         tidedrop)
             pkill -x tidedropd 2>/dev/null || true
             uninstall_cmake tidedrop
@@ -927,6 +948,7 @@ for p in "${PARTS[@]}"; do
         dock) install_dock ;;
         corners) install_corners ;;
         scouter|settings) install_app "$p" ;;
+        widgets) install_widgets ;;
         tidedrop) install_tidedrop ;;
         theme) install_theme ;;
         terminal) setup_terminal ;;
@@ -958,6 +980,7 @@ fi
 wants scouter && info "Scouter is in your app menu (or run: scouter)."
 wants tidedrop && info "TideDrop: set it up in Liquid Settings → TideDrop, or from its icon in the top bar."
 wants settings && info "Liquid Settings is in your app menu (or run: liquid-settings)."
+wants widgets && info "Calendar widget: Liquid Settings → Widgets → Calendar → Add, and link Google in Internet Accounts."
 info "To update later, run this again: ${RERUN% -s --}"
 echo
 if ask "Reboot now so everything starts fresh?" n; then

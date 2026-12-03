@@ -7,6 +7,7 @@ Customized Liquid Glass shell, dock, and apps for KDE Plasma based Linux desktop
 <li><a href="https://github.com/liquid-de/scouter">Scouter (File Manager)</a></li>
 <li><a href="https://github.com/liquid-de/tidedrop">TideDrop (Shared Clipboard)</a></li>
 <li><a href="https://github.com/liquid-de/liquid-settings">Liquid Settings (Settings Manager)</a></li>
+<li><a href="https://github.com/liquid-de/liquid-widgets">Liquid Widgets (Calendar Widget, Google Calendar)</a></li>
 
 Also installs [KDE Rounded Corners](https://github.com/matinlotfali/KDE-Rounded-Corners) by Matin Lotfaliei, a KWin effect that rounds the corners of your windows.
 
@@ -67,7 +68,10 @@ The script:
 6. sets up **automatic effect rebuilds** (see below), after asking;
 7. builds and installs **Scouter**, **TideDrop** (an end-to-end encrypted shared clipboard and
    "Send to TideDrop" for files, between your PCs and phone through your own server; it starts
-   at login and is set up in Liquid Settings → TideDrop) and **Liquid Settings**;
+   at login and is set up in Liquid Settings → TideDrop), **Liquid Settings** and **Liquid
+   Widgets** (a macOS-style calendar widget for the desktop with your Google Calendar events,
+   which also show in the top bar's clock menu; link Google in Liquid Settings → Internet
+   Accounts and add the widget in Liquid Settings → Widgets → Calendar);
 8. runs the **Liquid Glass** theme's own installer, which installs what's missing of Kvantum
    (pacman), the WhiteSur GTK theme, icons and cursors and Apple's SF Pro and SF Mono fonts
    (AUR [`apple-sf-fonts`](https://aur.archlinux.org/packages/apple-sf-fonts), which downloads
@@ -95,7 +99,7 @@ end of it.
 | `-y`, `--yes` | No questions: install dependencies, start the dock at login, apply the theme with its panel layout and KWin tweaks, make Scouter the default file manager and pin it in the dock instead of Dolphin; keeps your other dock pins and never reboots |
 | `--no-deps` | Don't install build dependencies with the package manager |
 | `--no-auto-rebuild` | Don't set up automatic rebuilds of the KWin effects |
-| `--only dock,theme` | Only these parts (`dock`, `corners`, `scouter`, `tidedrop`, `settings`, `theme`, `terminal`) |
+| `--only dock,theme` | Only these parts (`dock`, `corners`, `scouter`, `tidedrop`, `settings`, `widgets`, `theme`, `terminal`) |
 | `--skip theme` | Everything except these parts |
 | `--src DIR` | Keep the sources somewhere else |
 | `--uninstall` | Remove the selected parts again |
@@ -164,8 +168,9 @@ cmake --build KDE-Rounded-Corners/build
 sudo cmake --install KDE-Rounded-Corners/build
 qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect kwin4_effect_shapecorners
 
-# Scouter (file manager), TideDrop (shared clipboard; needs libsodium and qtkeychain-qt6) and Liquid Settings
-for repo in scouter tidedrop liquid-settings; do
+# Scouter (file manager), TideDrop (shared clipboard; needs libsodium and qtkeychain-qt6), Liquid
+# Settings and Liquid Widgets (calendar widget; needs qt6-networkauth and qtkeychain-qt6)
+for repo in scouter tidedrop liquid-settings liquid-widgets; do
     git clone "https://github.com/liquid-de/$repo.git"
     cmake -S "$repo" -B "$repo/build" -G Ninja -DCMAKE_INSTALL_PREFIX=/usr -DBUILD_TESTING=OFF
     cmake --build "$repo/build"
