@@ -339,12 +339,16 @@ install_dock() {
 
 install_app() { fetch "$1"; build_and_install "$1"; ok "Installed"; }
 
+# Stops the calendar service. Its name is 16 characters and Linux shortens process names to 15,
+# so `pkill -x liquid-calendard` never matches; match the command line instead.
+stop_calendar_service() { pkill -f '(^|/)liquid-calendard$' 2>/dev/null || true; }
+
 # The calendar widget, the top bar's events and the liquid-calendard service. A running service
 # is restarted so it's the new version (D-Bus starts it again when something asks).
 install_widgets() {
     fetch widgets
     build_and_install widgets
-    pkill -x liquid-calendard 2>/dev/null || true
+    stop_calendar_service
     ok "Installed"
 }
 
@@ -421,7 +425,7 @@ uninstall_part() {
             ;;
         settings) uninstall_cmake settings ;;
         widgets)
-            pkill -x liquid-calendard 2>/dev/null || true
+            stop_calendar_service
             uninstall_cmake widgets
             info "Remove the calendar widget from your desktop yourself if you added it. Your Google login"
             info "stays in KWallet (folder \"LiquidDE Calendar\"); unlink it first in Liquid Settings → Internet Accounts."
