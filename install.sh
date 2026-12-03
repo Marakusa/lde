@@ -9,7 +9,11 @@
 #                    devices, through your own server               (github.com/Marakusa/tidedrop)
 #   Liquid Settings  settings app                                     (github.com/Marakusa/liquid-settings)
 #   Liquid Glass     global theme: colours, Kvantum, icons, wallpaper (github.com/Marakusa/liquid-glass-theme)
+#   Terminal         fish as your shell with a macOS-style prompt, Konsole without its toolbar
 #
+# After installing it sets up the desktop: Scouter as the default file manager and in the dock
+# (it asks), the dock's pinned apps (it asks), only the Liquid Shell top bar as a panel, and at
+# the end it offers to reboot.
 # Run it as your normal user; it asks for sudo only to install packages and the built apps.
 # Run with --help for the options.
 set -euo pipefail
@@ -24,7 +28,7 @@ if [[ -f ${BASH_SOURCE[0]:-} ]]; then RERUN="bash ${BASH_SOURCE[0]}"; else RERUN
 
 # Install order matters: the theme's panel layout uses the top bar from Liquid Shell, and its
 # KWin tweaks configure Rounded Corners, if they're there.
-ALL_PARTS=(dock corners scouter tidedrop settings theme)
+ALL_PARTS=(dock corners scouter tidedrop settings theme terminal)
 
 declare -A REPO=(
     [dock]=Marakusa/liquid-dock
@@ -41,6 +45,7 @@ declare -A NAME=(
     [tidedrop]="TideDrop (shared clipboard)"
     [settings]="Liquid Settings (settings app)"
     [theme]="Liquid Glass (Plasma theme)"
+    [terminal]="Terminal (fish prompt, Konsole)"
 )
 
 YES=0 DEPS=1 UNINSTALL=0 AUTO_REBUILD=1
@@ -53,9 +58,14 @@ Usage: bash install.sh [options] [-- theme options]
 
 Downloads, builds and installs LiquidDE: Liquid Shell (dock, top bar and glass effect),
 KDE Rounded Corners, Scouter, TideDrop (shared clipboard), Liquid Settings and the Liquid Glass
-theme. Run it again to update everything.
+theme, and sets up the terminal (fish with a macOS-style prompt, Konsole without its toolbar).
+Then it sets up the desktop: Scouter as the default file manager and in the dock, the dock's
+pinned apps and the panels (only the Liquid Shell top bar). Run it again to update everything.
 
-  -y, --yes           Don't ask questions (install dependencies, start the dock at login)
+  -y, --yes           Don't ask questions: take the default answers (install dependencies,
+                      start the dock at login, apply the theme with its panel layout and KWin
+                      tweaks, Scouter as the default file manager and in the dock; keep the
+                      dock's pinned apps, don't reboot)
       --no-deps       Don't install build dependencies with the package manager
       --no-auto-rebuild
                       Don't rebuild the KWin effects automatically after KWin/Qt updates
@@ -66,7 +76,7 @@ theme. Run it again to update everything.
   -h, --help          Show this help
 
 Anything after -- goes to the theme's own installer, for example:
-  bash install.sh -- --layout --tweaks
+  bash install.sh -y -- --no-layout --no-tweaks
 
 Examples:
   bash install.sh                     # everything
@@ -138,7 +148,7 @@ for p in "${ALL_PARTS[@]}"; do
     PARTS+=("$p")
 done
 for p in ${ONLY//,/ } ${SKIP//,/ }; do
-    [[ -n ${REPO[$p]:-} ]] || die "unknown part '$p' (choose from: ${ALL_PARTS[*]})"
+    [[ " ${ALL_PARTS[*]} " == *" $p "* ]] || die "unknown part '$p' (choose from: ${ALL_PARTS[*]})"
 done
 (( ${#PARTS[@]} )) || die "nothing to do: --only/--skip left no parts"
 
@@ -176,10 +186,12 @@ preflight() {
 
 # ---------------------------------------------------------------- dependencies
 
-# Build dependencies of the selected parts (Arch package names).
+# Packages the selected parts need (Arch package names): build dependencies, and fish for the
+# terminal part.
 pacman_pkgs() {
-    local pk=(base-devel git cmake ninja extra-cmake-modules
-              qt6-base qt6-declarative qt6-svg qt6-shadertools qt6-tools)
+    local pk=()
+    needs_build && pk+=(base-devel git cmake ninja extra-cmake-modules
+                        qt6-base qt6-declarative qt6-svg qt6-shadertools qt6-tools)
     wants dock && pk+=(kwin wayland wayland-protocols plasma-wayland-protocols libepoxy
                        vulkan-headers vulkan-icd-loader kconfig kcoreaddons kwindowsystem kio
                        kservice plasma-activities-stats layer-shell-qt libplasma plasma-workspace)
@@ -193,12 +205,13 @@ pacman_pkgs() {
     wants settings && pk+=(kcoreaddons ki18n kconfig kconfigwidgets kcolorscheme kiconthemes
                            kwindowsystem kdbusaddons kservice kio solid networkmanager-qt bluez-qt
                            pulseaudio-qt libkscreen)
+    wants terminal && pk+=(fish)
     printf '%s\n' "${pk[@]}" | sort -u
 }
 
 install_deps() {
-    needs_build || return 0
-    step "Build dependencies"
+    needs_build || wants terminal || return 0
+    step "Packages"
     if (( ! DEPS )); then
         info "Skipped (--no-deps). CMake will name anything that's missing."
         return 0
@@ -384,7 +397,14 @@ uninstall_part() {
             kwin_effect unload kwin4_effect_shapecorners || true
             uninstall_cmake corners
             ;;
-        scouter|settings) uninstall_cmake "$1" ;;
+        scouter)
+            # Hand folders back to the previous file manager (Dolphin) first.
+            if have scouter && scouter --unset-default-file-manager 2>/dev/null; then
+                ok "Scouter is no longer the default file manager"
+            fi
+            uninstall_cmake scouter
+            ;;
+        settings) uninstall_cmake settings ;;
         tidedrop)
             pkill -x tidedropd 2>/dev/null || true
             uninstall_cmake tidedrop
@@ -399,7 +419,286 @@ uninstall_part() {
                 warn "Theme sources not found in $SRC_DIR; nothing to remove."
             fi
             ;;
+        terminal) uninstall_terminal ;;
     esac
+}
+
+# ---------------------------------------------------------------- desktop setup
+
+DOCK_CONF="$CONFIG/liquid-dock/liquid-dock.conf"
+FISH_CONF="$CONFIG/fish/config.fish"
+TOPBAR=org.kde.liquidshell.topbar
+
+# desktop_file ID: prints the path of an installed .desktop file (fails if there's none).
+desktop_file() {
+    local d id="$1"
+    local IFS=:
+    for d in "${XDG_DATA_HOME:-$HOME/.local/share}" ${XDG_DATA_DIRS:-/usr/local/share:/usr/share} \
+             /var/lib/flatpak/exports/share "$HOME/.local/share/flatpak/exports/share"; do
+        [[ -f $d/applications/$id ]] && { printf '%s\n' "$d/applications/$id"; return 0; }
+    done
+    return 1
+}
+
+# app_name ID: the app's name from its .desktop file, or the ID without ".desktop".
+app_name() {
+    # Liquid Settings calls itself "System Settings"; say which one.
+    [[ $1 == org.kde.liquidsettings.desktop ]] && { echo "Liquid Settings"; return 0; }
+    local f name=""
+    f="$(desktop_file "$1")" && name="$(grep -m1 '^Name=' "$f" | cut -d= -f2-)"
+    printf '%s\n' "${name:-${1%.desktop}}"
+}
+
+# Where the dock and panel configs are copied before they're changed (one folder per run).
+BACKUP="$CONFIG/liquidde-backup/$(date +%Y%m%d-%H%M%S)"
+backup_dir() {
+    mkdir -p "$BACKUP"
+    printf '%s\n' "$BACKUP"
+}
+
+# Scouter as the default file manager: folders open in it, and "Show in folder" in other apps
+# goes to it (scouter --set-default-file-manager; --unset-default-file-manager undoes it).
+setup_file_manager() {
+    have scouter || { warn "Scouter isn't installed; keeping your file manager."; return 0; }
+    local cur; cur="$(xdg-mime query default inode/directory 2>/dev/null || true)"
+    if [[ $cur == org.kde.scouter.desktop ]]; then
+        scouter --set-default-file-manager >/dev/null 2>&1 || true   # also "Show in folder"
+        ok "Scouter is your default file manager"
+        return 0
+    fi
+    if ask "Make Scouter your default file manager instead of $(app_name "${cur:-org.kde.dolphin.desktop}")?" y; then
+        if scouter --set-default-file-manager; then
+            ok "Scouter is your default file manager"
+        else
+            warn "Couldn't make Scouter the default. Turn it on in Scouter's settings instead."
+        fi
+    else
+        info "Keeping $(app_name "${cur:-org.kde.dolphin.desktop}") as your file manager."
+    fi
+}
+
+# The dock's pinned apps: "[Dock] launchers=" in liquid-dock.conf, a comma separated list of
+# applications:<desktop id>. Without the file the dock uses its built-in defaults.
+dock_launchers() {
+    [[ -f $DOCK_CONF ]] || return 0
+    sed -n 's/^launchers=//p' "$DOCK_CONF" | head -n 1 | sed 's/, */\n/g' | sed '/^$/d'
+}
+
+# dock_write_launchers ENTRY...: replaces the pinned apps. The dock must not be running (it
+# writes its config when it quits).
+dock_write_launchers() {
+    local list; list="$(printf '%s, ' "$@")"; list="${list%, }"
+    mkdir -p "${DOCK_CONF%/*}"
+    if [[ -f $DOCK_CONF ]] && grep -q '^launchers=' "$DOCK_CONF"; then
+        local tmp; tmp="$(mktemp)"
+        awk -v l="launchers=$list" '/^launchers=/ && !done { print l; done = 1; next } { print }' "$DOCK_CONF" >"$tmp"
+        cat "$tmp" >"$DOCK_CONF"; rm -f "$tmp"
+    elif [[ -f $DOCK_CONF ]] && grep -q '^\[Dock\]' "$DOCK_CONF"; then
+        sed -i "/^\[Dock\]/a launchers=$list" "$DOCK_CONF"
+    else
+        printf '[Dock]\nlaunchers=%s\n' "$list" >>"$DOCK_CONF"
+    fi
+}
+
+setup_dock() {
+    # Which file manager goes in the dock.
+    local fm=org.kde.dolphin.desktop
+    if desktop_file org.kde.scouter.desktop >/dev/null; then
+        ask "Use Scouter in the dock instead of Dolphin?" y && fm=org.kde.scouter.desktop
+    fi
+
+    # The default terminal (Liquid Settings → Default Apps) and the default web browser.
+    local term browser
+    term="$(kreadconfig6 --group General --key TerminalService 2>/dev/null || true)"
+    [[ -z $term || $term == *.desktop ]] || term="$term.desktop"
+    { [[ -n $term ]] && desktop_file "$term" >/dev/null; } || term=org.kde.konsole.desktop
+    browser="$(xdg-settings get default-web-browser 2>/dev/null || true)"
+    { [[ -n $browser ]] && desktop_file "$browser" >/dev/null; } || browser=firefox.desktop
+
+    local id; local -a pins=() names=()
+    for id in "$fm" org.kde.liquidsettings.desktop "$term" "$browser"; do
+        desktop_file "$id" >/dev/null || continue
+        [[ " ${pins[*]} " == *" applications:$id "* ]] && continue
+        pins+=("applications:$id")
+        names+=("$(app_name "$id")")
+    done
+
+    local -a current
+    mapfile -t current < <(dock_launchers)
+    local -a new=()
+    if (( ! ${#pins[@]} )); then
+        :   # none of those apps are installed
+    elif ask "Replace the dock's pinned apps with $(printf '%s, ' "${names[@]}" | sed 's/, $//')?" n; then
+        new=("${pins[@]}")
+    elif (( ${#current[@]} )); then
+        # Keep the pins as they are; only swap Dolphin for Scouter where it's pinned.
+        if [[ $fm == org.kde.scouter.desktop && " ${current[*]} " == *" applications:org.kde.dolphin.desktop "* ]]; then
+            for id in "${current[@]}"; do
+                [[ $id == applications:org.kde.dolphin.desktop ]] && id=applications:org.kde.scouter.desktop
+                [[ " ${new[*]} " == *" $id "* ]] || new+=("$id")
+            done
+        fi
+    elif [[ $fm == org.kde.dolphin.desktop ]]; then
+        # No pins yet: the dock's defaults start with Scouter; use Dolphin there instead.
+        new=(applications:org.kde.dolphin.desktop applications:org.kde.liquidsettings.desktop
+             applications:org.kde.konsole.desktop applications:firefox.desktop)
+    fi
+    if (( ! ${#new[@]} )) || [[ "${new[*]}" == "${current[*]}" ]]; then
+        ok "Kept the dock's pinned apps"
+        return 0
+    fi
+
+    local running=0
+    if pgrep -x liquid-dock >/dev/null; then
+        running=1
+        pkill -x liquid-dock || true
+        for _ in {1..30}; do pgrep -x liquid-dock >/dev/null || break; sleep 0.1; done
+    fi
+    [[ -f $DOCK_CONF ]] && cp -- "$DOCK_CONF" "$(backup_dir)/"
+    dock_write_launchers "${new[@]}"
+    ok "Pinned in the dock: $(for id in "${new[@]}"; do printf '%s, ' "$(app_name "${id#applications:}")"; done | sed 's/, $//')"
+    if (( running )) && [[ -n ${WAYLAND_DISPLAY:-} ]]; then
+        (setsid liquid-dock </dev/null >/dev/null 2>&1 &) && ok "Restarted the dock"
+    fi
+}
+
+# Panels: only the Liquid Shell top bar (the dock is an app, not a panel). Removes every other
+# panel and adds the top bar if there's none; desktop widgets and the wallpaper stay.
+setup_panels() {
+    local qdbus; qdbus="$(command -v qdbus6 || command -v qdbus || true)"
+    if [[ -z $qdbus ]] || ! pgrep -x plasmashell >/dev/null; then
+        warn "Plasma isn't running, so the panels weren't changed. In your Plasma session, right-click"
+        warn "the desktop → Add Panel → Liquid Shell Top Bar, and remove the other panels."
+        return 0
+    fi
+    local f
+    for f in plasma-org.kde.plasma.desktop-appletsrc plasmashellrc; do
+        [[ -f $CONFIG/$f ]] && cp -- "$CONFIG/$f" "$(backup_dir)/"
+    done
+    local script result
+    script=$(cat <<EOF
+var topbar = "$TOPBAR";
+if (knownPanelTypes.indexOf(topbar) < 0 && knownWidgetTypes.indexOf(topbar) < 0) {
+    print("missing");
+} else {
+    var removed = 0;
+    panels().forEach(function (p) { if (p.type !== topbar) { p.remove(); ++removed; } });
+    var added = false;
+    if (!panels().some(function (p) { return p.type === topbar; })) {
+        var p = new Panel(topbar);
+        p.screen = 0;
+        p.location = "top";
+        p.height = 32;
+        p.hiding = "none";
+        p.floating = false;
+        p.alignment = "center";
+        p.lengthMode = "fill";
+        added = true;
+    }
+    print("removed=" + removed + " added=" + added);
+}
+EOF
+)
+    if ! result="$("$qdbus" org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "$script" 2>&1)"; then
+        warn "Couldn't change the panels: $result"
+        return 0
+    fi
+    case "$result" in
+        missing)
+            warn "Plasma doesn't know the Liquid Shell top bar yet, so the panels weren't changed."
+            warn "Restart Plasma (systemctl --user restart plasma-plasmashell) and run: $RERUN --only dock"
+            ;;
+        *"removed=0 added=false"*) ok "Panels: just the Liquid Shell top bar" ;;
+        *)
+            ok "Panels: just the Liquid Shell top bar ($(sed 's/removed=\([0-9]*\).*/removed \1 other panel(s)/' <<<"$result"))"
+            info "The old panel setup is backed up in $(backup_dir)"
+            ;;
+    esac
+}
+
+# fish's config: the macOS-style greeting ("Last login: ... on pts/N") and prompt (the git
+# branch above "user@host dir % ").
+fish_config() {
+    if [[ -f /usr/share/cachyos-fish-config/cachyos-config.fish ]]; then
+        echo 'source /usr/share/cachyos-fish-config/cachyos-config.fish'
+        echo
+    fi
+    cat <<'EOF'
+# overwrite greeting
+# potentially disabling fastfetch
+function fish_greeting
+    set line (last -n 2 -R $USER | sed -n 2p | string replace -ra '\s+' ' ')
+    set parts (string split ' ' $line)
+    echo "Welcome to CahcyOS"
+    echo "Last login: $parts[3..6] on $parts[2]"
+end
+
+function fish_prompt
+    set -l vcs (fish_vcs_prompt)
+    if test -n "$vcs"
+        set_color brblack
+        echo (string trim $vcs)
+        set_color normal
+    end
+    printf '%s@%s %s %% ' $USER (prompt_hostname) (prompt_pwd)
+end
+EOF
+}
+
+# Konsole's toolbars ("New Tab", "Split View", ... and the session toolbar), hidden.
+KONSOLE_TOOLBARS=(mainToolBar sessionToolbar)
+
+setup_terminal() {
+    local fish; fish="$(command -v fish || true)"
+    if [[ -z $fish ]]; then
+        warn "fish isn't installed (sudo pacman -S fish), so the shell wasn't set up."
+    else
+        mkdir -p "${FISH_CONF%/*}"
+        if [[ -f $FISH_CONF ]] && cmp -s <(fish_config) "$FISH_CONF"; then
+            ok "fish prompt is set up"
+        else
+            if [[ -f $FISH_CONF ]]; then
+                cp -- "$FISH_CONF" "$FISH_CONF.liquidde-bak-$(date +%Y%m%d-%H%M%S)"
+                info "Backed up your config.fish next to it (config.fish.liquidde-bak-*)"
+            fi
+            fish_config >"$FISH_CONF"
+            ok "fish prompt is set up ($FISH_CONF)"
+        fi
+        if [[ "$(getent passwd "$(id -un)" | cut -d: -f7)" == */fish ]]; then
+            ok "fish is your shell"
+        else
+            info "Making fish your shell (chsh asks for your password)"
+            if with_tty chsh -s "$fish"; then
+                ok "fish is your shell (from your next login)"
+            else
+                warn "Couldn't change your shell. Run: chsh -s $fish"
+            fi
+        fi
+    fi
+
+    if have konsole || [[ -f $CONFIG/konsolerc ]]; then
+        local tb
+        for tb in "${KONSOLE_TOOLBARS[@]}"; do
+            kwriteconfig6 --file konsolerc --group MainWindow --group "Toolbar $tb" --key Hidden true
+        done
+        ok "Konsole's toolbars are hidden (new windows)"
+    fi
+}
+
+uninstall_terminal() {
+    local bak
+    bak="$(ls -1t "$FISH_CONF".liquidde-bak-* 2>/dev/null | head -n 1 || true)"
+    if [[ -n $bak ]]; then
+        mv -f -- "$bak" "$FISH_CONF" && ok "Restored your earlier config.fish"
+    elif [[ -f $FISH_CONF ]] && cmp -s <(fish_config) "$FISH_CONF"; then
+        rm -f -- "$FISH_CONF" && ok "Removed the LiquidDE config.fish"
+    fi
+    local tb
+    for tb in "${KONSOLE_TOOLBARS[@]}"; do
+        kwriteconfig6 --file konsolerc --group MainWindow --group "Toolbar $tb" --key Hidden --delete 2>/dev/null || true
+    done
+    ok "Konsole's toolbars are back"
+    info "Your login shell wasn't changed. To switch back: chsh -s /bin/bash"
 }
 
 # ---------------------------------------------------------------- automatic effect rebuilds
@@ -630,6 +929,7 @@ for p in "${PARTS[@]}"; do
         scouter|settings) install_app "$p" ;;
         tidedrop) install_tidedrop ;;
         theme) install_theme ;;
+        terminal) setup_terminal ;;
     esac
 done
 
@@ -638,15 +938,18 @@ if wants dock || wants corners; then
     sync_auto_rebuild
 fi
 
-step "Done"
-if wants dock; then
-    cat <<EOF
-    ${B}Top bar:${R} if the theme didn't set up your panels, restart Plasma with
-        systemctl --user restart plasma-plasmashell
-    then right-click the desktop → Add Panel → Liquid Shell Top Bar, and remove your old top panel.
-
-EOF
+if wants scouter; then
+    step "Default file manager"
+    setup_file_manager
 fi
+if wants dock; then
+    step "Dock"
+    setup_dock
+    step "Panels"
+    setup_panels
+fi
+
+step "Done"
 if { wants dock || wants corners; } && [[ -e $REBUILD_CONF ]]; then
     info "The KWin effects rebuild themselves after KWin and Qt updates. To rebuild them by hand:"
     info "    sudo $REBUILD_BIN --force"
@@ -655,8 +958,14 @@ fi
 wants scouter && info "Scouter is in your app menu (or run: scouter)."
 wants tidedrop && info "TideDrop: set it up in Liquid Settings → TideDrop, or from its icon in the top bar."
 wants settings && info "Liquid Settings is in your app menu (or run: liquid-settings)."
-info "Log out and back in once so everything picks up the new look."
 info "To update later, run this again: ${RERUN% -s --}"
+echo
+if ask "Reboot now so everything starts fresh?" n; then
+    info "Rebooting..."
+    systemctl reboot
+else
+    info "Reboot (or log out and back in) when you're ready, so everything picks up the new look."
+fi
 }
 
 main

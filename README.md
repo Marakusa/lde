@@ -73,32 +73,46 @@ The script:
    (AUR [`apple-sf-fonts`](https://aur.archlinux.org/packages/apple-sf-fonts), which downloads
    them from Apple; Apple's font licence applies), backs up your current settings to
    `~/.config/liquid-glass-backup/`, and applies the theme, with SF Pro Display 10 as the UI
-   font and SF Mono 10 as the fixed-width font. It asks before replacing your panels.
+   font and SF Mono 10 as the fixed-width font. It asks before replacing your panels;
+9. sets up the **terminal**: installs `fish` and makes it your shell, writes
+   `~/.config/fish/config.fish` (a macOS-style `Last login: … on pts/N` greeting, the git branch
+   above a `user@host dir % ` prompt; your old one is kept as `config.fish.liquidde-bak-*`), and
+   hides Konsole's toolbars ("New Tab", "Split View", …);
+10. asks whether **Scouter** should be your default file manager instead of Dolphin (folders and
+    "Show in folder" in other apps open in Scouter);
+11. sets up the **dock**: asks whether to pin Scouter instead of Dolphin, and whether to replace
+    the pinned apps with Scouter, Liquid Settings, your default terminal and your default browser
+    (Downloads and Trash stay after the divider). The default answer is no, which keeps your pins;
+12. makes the **Liquid Shell top bar** your only panel: other panels are removed, desktop widgets
+    and the wallpaper stay. The old setup is backed up to `~/.config/liquidde-backup/`;
+13. asks whether to **reboot**.
 
 Build output goes to `build.log` in each repo's folder; if a build fails, the script shows the
 end of it.
 
 | Option | |
 |---|---|
-| `-y`, `--yes` | No questions: install dependencies, start the dock at login, apply the theme |
+| `-y`, `--yes` | No questions: install dependencies, start the dock at login, apply the theme with its panel layout and KWin tweaks, make Scouter the default file manager and pin it in the dock instead of Dolphin; keeps your other dock pins and never reboots |
 | `--no-deps` | Don't install build dependencies with the package manager |
 | `--no-auto-rebuild` | Don't set up automatic rebuilds of the KWin effects |
-| `--only dock,theme` | Only these parts (`dock`, `corners`, `scouter`, `tidedrop`, `settings`, `theme`) |
+| `--only dock,theme` | Only these parts (`dock`, `corners`, `scouter`, `tidedrop`, `settings`, `theme`, `terminal`) |
 | `--skip theme` | Everything except these parts |
 | `--src DIR` | Keep the sources somewhere else |
 | `--uninstall` | Remove the selected parts again |
 | `-- …` | Pass the rest to the theme installer, e.g. `bash install.sh -- --layout --tweaks` |
 
-The theme installer's own options are `--layout` (replace your panels with the Liquid Shell
-top bar), `--tweaks` (blur, Magic Lamp, Rounded Corners settings that match the theme, faster animations) and `--no-apply`
+The theme installer's own options are `--layout` / `--no-layout` (replace / keep your panels and
+desktop widgets; it asks, default yes), `--tweaks` / `--no-tweaks` (blur, Magic Lamp, Rounded
+Corners settings that match the theme, faster animations; it asks, default yes) and `--no-apply`
 (copy the files only). See the [theme's README](https://github.com/Marakusa/liquid-glass-theme#install).
 
 ### After installing
 
-- **Top bar:** if you didn't let the theme set up your panels, restart Plasma with
-  `systemctl --user restart plasma-plasmashell`, then right-click the desktop →
-  **Add Panel → Liquid Shell Top Bar**, and remove your old top panel.
-- Log out and back in once, and restart open apps so they pick up the Kvantum and GTK styles.
+- **Top bar:** if the script couldn't set up your panels (for example when Plasma wasn't
+  running), restart Plasma with `systemctl --user restart plasma-plasmashell`, then right-click
+  the desktop → **Add Panel → Liquid Shell Top Bar**, and remove the other panels.
+- Reboot (the script offers to), or at least log out and back in, so the new shell and the
+  Kvantum and GTK styles are picked up everywhere.
 - To update everything, run `bash install.sh` again.
 
 ### KWin and Qt updates
@@ -170,6 +184,8 @@ bash install.sh --uninstall
 ```
 
 This removes the files the apps and effects installed (from each build's `install_manifest.txt`),
-the automatic effect rebuilds, the dock's autostart entry and the theme files. Your settings from before the theme are in
+the automatic effect rebuilds, the dock's autostart entry and the theme files. Scouter hands
+folders back to your previous file manager, your earlier `config.fish` is restored and Konsole's
+toolbars come back; your login shell stays fish (`chsh -s /bin/bash` to change it). Your settings from before the theme are in
 `~/.config/liquid-glass-backup/`, and the sources stay in `~/.local/share/liquidde/src/`. If
 you added the Liquid Shell Top Bar, remove that panel yourself (right-click it → Remove Panel).
