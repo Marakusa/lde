@@ -2,6 +2,8 @@
 # LiquidDE installer: downloads, builds and installs the LiquidDE parts on a KDE Plasma 6 desktop.
 #
 #   Liquid Shell     dock, top bar and the liquidglass KWin effect   (github.com/Marakusa/liquid-dock)
+#   Rounded Corners  rounded window corners (KWin effect, by Matin Lotfaliei)
+#                                                    (github.com/matinlotfali/KDE-Rounded-Corners)
 #   Scouter          file manager                                     (github.com/Marakusa/scouter)
 #   Liquid Settings  settings app                                     (github.com/Marakusa/liquid-settings)
 #   Liquid Glass     global theme: colours, Kvantum, icons, wallpaper (github.com/Marakusa/liquid-glass-theme)
@@ -10,21 +12,28 @@
 # Run with --help for the options.
 set -euo pipefail
 
-GITHUB="https://github.com/Marakusa"
+GITHUB="https://github.com"
 SRC_DIR="${LIQUIDDE_SRC:-${XDG_DATA_HOME:-$HOME/.local/share}/liquidde/src}"
 CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}"
+SCRIPT_URL="https://marakusa.github.io/lde/install.sh"
 
-# Install order matters: the theme's panel layout uses the top bar from Liquid Shell if it's there.
-ALL_PARTS=(dock scouter settings theme)
+# How to run this script again: from the file, or with curl when it was piped into bash.
+if [[ -f ${BASH_SOURCE[0]:-} ]]; then RERUN="bash ${BASH_SOURCE[0]}"; else RERUN="curl -fsSL $SCRIPT_URL | bash -s --"; fi
+
+# Install order matters: the theme's panel layout uses the top bar from Liquid Shell, and its
+# KWin tweaks configure Rounded Corners, if they're there.
+ALL_PARTS=(dock corners scouter settings theme)
 
 declare -A REPO=(
-    [dock]=liquid-dock
-    [scouter]=scouter
-    [settings]=liquid-settings
-    [theme]=liquid-glass-theme
+    [dock]=Marakusa/liquid-dock
+    [corners]=matinlotfali/KDE-Rounded-Corners
+    [scouter]=Marakusa/scouter
+    [settings]=Marakusa/liquid-settings
+    [theme]=Marakusa/liquid-glass-theme
 )
 declare -A NAME=(
     [dock]="Liquid Shell (dock, top bar, glass effect)"
+    [corners]="KDE Rounded Corners (window corners effect)"
     [scouter]="Scouter (file manager)"
     [settings]="Liquid Settings (settings app)"
     [theme]="Liquid Glass (Plasma theme)"
@@ -39,7 +48,7 @@ usage() {
 Usage: bash install.sh [options] [-- theme options]
 
 Downloads, builds and installs LiquidDE: Liquid Shell (dock, top bar and glass effect),
-Scouter, Liquid Settings and the Liquid Glass theme. Run it again to update everything.
+KDE Rounded Corners, Scouter, Liquid Settings and the Liquid Glass theme. Run it again to update everything.
 
   -y, --yes           Don't ask questions (install dependencies, start the dock at login)
       --no-deps       Don't install build dependencies with the package manager
@@ -54,7 +63,7 @@ Anything after -- goes to the theme's own installer, for example:
 
 Examples:
   bash install.sh                     # everything
-  bash install.sh --only dock         # rebuild the dock and effect after a KWin update
+  bash install.sh --only dock,corners # rebuild the KWin effects after a KWin update
   bash install.sh --skip theme        # the apps, but keep your current theme
 EOF
 }
@@ -126,7 +135,8 @@ done
 (( ${#PARTS[@]} )) || die "nothing to do: --only/--skip left no parts"
 
 wants() { [[ " ${PARTS[*]} " == *" $1 "* ]]; }
-needs_build() { wants dock || wants scouter || wants settings; }
+needs_build() { wants dock || wants corners || wants scouter || wants settings; }
+srcdir() { printf '%s/%s' "$SRC_DIR" "${REPO[$1]##*/}"; }
 
 # ---------------------------------------------------------------- checks
 
@@ -149,9 +159,9 @@ preflight() {
         ask "Continue anyway?" n || exit 1
     fi
 
-    if wants dock && [[ ${XDG_SESSION_TYPE:-} != wayland ]]; then
+    if { wants dock || wants corners; } && [[ ${XDG_SESSION_TYPE:-} != wayland ]]; then
         warn "This isn't a Wayland session (XDG_SESSION_TYPE=${XDG_SESSION_TYPE:-unset})."
-        warn "The dock and its glass effect only work in Plasma (Wayland); pick it at the login screen."
+        warn "The dock, its glass effect and the rounded corners are built for Plasma (Wayland); pick it at the login screen."
     fi
 }
 
@@ -164,6 +174,8 @@ pacman_pkgs() {
     wants dock && pk+=(kwin wayland wayland-protocols plasma-wayland-protocols libepoxy
                        vulkan-headers vulkan-icd-loader kconfig kcoreaddons kwindowsystem kio
                        kservice plasma-activities-stats layer-shell-qt libplasma plasma-workspace)
+    wants corners && pk+=(kwin kconfigwidgets ki18n kcmutils libepoxy libxcb libdrm wayland
+                          vulkan-headers)
     wants scouter && pk+=(ki18n kxmlgui kparts kconfigwidgets kcolorscheme kiconthemes kbookmarks
                           solid kitemviews kwidgetsaddons kdbusaddons kfilemetadata baloo
                           baloo-widgets kcompletion kjobwidgets kio kservice)
@@ -180,6 +192,7 @@ cmake_pkgs() {
               Qt6ShaderTools Qt6Qml Qt6Quick Qt6QuickControls2)
     wants dock && pk+=(KF6Config KF6CoreAddons KF6WindowSystem KF6KIO KF6Service KWin
                        PlasmaActivitiesStats LayerShellQt Plasma LibNotificationManager)
+    wants corners && pk+=(Qt6CorePrivate KF6ConfigWidgets KF6I18n KF6KCMUtils KWin KWinDBusInterface)
     wants scouter && pk+=(KF6CoreAddons KF6I18n KF6KIO KF6XmlGui KF6Parts KF6ConfigWidgets
                           KF6ColorScheme KF6IconThemes KF6Bookmarks KF6Solid KF6WindowSystem
                           KF6ItemViews KF6WidgetsAddons KF6DBusAddons KF6FileMetaData KF6Baloo
@@ -211,7 +224,8 @@ install_deps() {
     elif have dnf; then
         mapfile -t pkgs < <(cmake_pkgs | sed 's/.*/cmake(&)/')
         extra=(git gcc-c++ cmake ninja-build qt6-qtbase-private-devel
-               'pkgconfig(wayland-server)' 'pkgconfig(epoxy)' 'pkgconfig(vulkan)')
+               'pkgconfig(wayland-server)' 'pkgconfig(epoxy)' 'pkgconfig(vulkan)'
+               'pkgconfig(xcb)' 'pkgconfig(libdrm)')
         info "Installing the development packages with dnf (it skips what's already there)."
         ask "Continue?" y || { warn "Not installing; the build may fail."; return 0; }
         local opts=()
@@ -223,7 +237,8 @@ install_deps() {
     elif have zypper; then
         mapfile -t pkgs < <(cmake_pkgs | sed 's/.*/cmake(&)/')
         extra=(git gcc-c++ cmake ninja qt6-gui-private-devel
-               'pkgconfig(wayland-server)' 'pkgconfig(epoxy)' 'pkgconfig(vulkan)')
+               'pkgconfig(wayland-server)' 'pkgconfig(epoxy)' 'pkgconfig(vulkan)'
+               'pkgconfig(xcb)' 'pkgconfig(libdrm)')
         info "Installing the development packages with zypper (it skips what's already there)."
         ask "Continue?" y || { warn "Not installing; the build may fail."; return 0; }
         local opts=(); (( YES )) && opts=(--non-interactive)
@@ -242,7 +257,7 @@ install_deps() {
 # ---------------------------------------------------------------- sources
 
 fetch() {
-    local part="$1" dir="$SRC_DIR/${REPO[$1]}"
+    local part="$1" dir; dir="$(srcdir "$1")"
     mkdir -p "$SRC_DIR"
     if [[ -d $dir/.git ]]; then
         info "Updating $dir"
@@ -255,7 +270,7 @@ fetch() {
 }
 
 build_and_install() {
-    local dir="$SRC_DIR/${REPO[$1]}"
+    local dir; dir="$(srcdir "$1")"
     info "Building (this takes a few minutes)"
     cmake -S "$dir" -B "$dir/build" -G Ninja \
         -DCMAKE_INSTALL_PREFIX=/usr \
@@ -269,10 +284,11 @@ build_and_install() {
         || { tail -n 30 "$dir/build.log" >&2; die "installing ${REPO[$1]} failed (full log: $dir/build.log)"; }
 }
 
-kwin_effect() { # kwin_effect load|unload
+kwin_effect() { # kwin_effect load|unload EFFECT_ID
     have dbus-send || return 1
     dbus-send --session --print-reply --dest=org.kde.KWin /Effects \
-        "org.kde.kwin.Effects.${1}Effect" string:liquidglass >/dev/null 2>&1
+        "org.kde.kwin.Effects.${1}Effect" "string:$2" >/dev/null 2>&1 || return 1
+    dbus-send --session --dest=org.kde.KWin /KWin org.kde.KWin.reconfigure >/dev/null 2>&1 || true
 }
 
 # ---------------------------------------------------------------- parts
@@ -281,7 +297,7 @@ install_dock() {
     fetch dock
     build_and_install dock
 
-    if kwin_effect load; then
+    if kwin_effect load liquidglass; then
         ok "Loaded the liquidglass effect into KWin"
     else
         warn "Couldn't load the effect into the running KWin; it loads at your next login."
@@ -308,16 +324,28 @@ install_dock() {
 
 install_app() { fetch "$1"; build_and_install "$1"; ok "Installed"; }
 
+install_corners() {
+    fetch corners
+    build_and_install corners
+    # Enabled by default once installed; this turns it on in the running KWin too.
+    if kwin_effect load kwin4_effect_shapecorners; then
+        ok "Loaded the Rounded Corners effect into KWin"
+    else
+        warn "Couldn't load Rounded Corners into the running KWin; it loads at your next login."
+    fi
+    info "Settings: System Settings → Window Management → Desktop Effects → Rounded Corners."
+}
+
 install_theme() {
     fetch theme
     local args=("${THEME_ARGS[@]}")
     (( YES )) && args=(-y "${args[@]}")
     # The dock's autostart is handled above, so the theme installer doesn't need --dock.
-    with_tty bash "$SRC_DIR/${REPO[theme]}/install.sh" "${args[@]}"
+    with_tty bash "$(srcdir theme)/install.sh" "${args[@]}"
 }
 
 uninstall_cmake() {
-    local dir="$SRC_DIR/${REPO[$1]}"
+    local dir; dir="$(srcdir "$1")"
     if [[ -f $dir/build/install_manifest.txt ]]; then
         sudo xargs -d '\n' rm -f -- <"$dir/build/install_manifest.txt"
         ok "Removed the installed files"
@@ -332,14 +360,18 @@ uninstall_part() {
         dock)
             rm -f "$CONFIG/autostart/org.kde.liquiddock.desktop"
             pkill -x liquid-dock 2>/dev/null || true
-            kwin_effect unload || true
+            kwin_effect unload liquidglass || true
             uninstall_cmake dock
             info "Remove the Liquid Shell Top Bar panel yourself if you added it (right-click it → Remove Panel)."
             ;;
+        corners)
+            kwin_effect unload kwin4_effect_shapecorners || true
+            uninstall_cmake corners
+            ;;
         scouter|settings) uninstall_cmake "$1" ;;
         theme)
-            if [[ -f $SRC_DIR/${REPO[theme]}/install.sh ]]; then
-                with_tty bash "$SRC_DIR/${REPO[theme]}/install.sh" --uninstall
+            if [[ -f "$(srcdir theme)/install.sh" ]]; then
+                with_tty bash "$(srcdir theme)/install.sh" --uninstall
                 info "Your earlier settings were backed up in $CONFIG/liquid-glass-backup/."
             else
                 warn "Theme sources not found in $SRC_DIR; nothing to remove."
@@ -373,6 +405,7 @@ for p in "${PARTS[@]}"; do
     step "${NAME[$p]}"
     case "$p" in
         dock) install_dock ;;
+        corners) install_corners ;;
         scouter|settings) install_app "$p" ;;
         theme) install_theme ;;
     esac
@@ -385,14 +418,20 @@ if wants dock; then
         systemctl --user restart plasma-plasmashell
     then right-click the desktop → Add Panel → Liquid Shell Top Bar, and remove your old top panel.
 
-    ${B}After every KWin update${R} rebuild the glass effect, or the dock loses its glass:
-        bash install.sh --only dock
+EOF
+fi
+if wants dock || wants corners; then
+    cat <<EOF
+    ${B}After every KWin update${R} rebuild the KWin effects; KWin won't load ones built for
+    another version (no glass on the dock, square window corners):
+        $RERUN --only dock,corners
+
 EOF
 fi
 wants scouter && info "Scouter is in your app menu (or run: scouter)."
 wants settings && info "Liquid Settings is in your app menu (or run: liquid-settings)."
 info "Log out and back in once so everything picks up the new look."
-info "To update later, run this script again."
+info "To update later, run this again: ${RERUN% -s --}"
 }
 
 main

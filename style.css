@@ -105,10 +105,15 @@ pre {
     padding: 12px 16px;
     margin: 12px 0;
     text-align: left;
-    overflow-x: auto;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
 }
 
 code {
     font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
     font-size: 0.9em;
+}
+
+pre a {
+    color: inherit;
 }
