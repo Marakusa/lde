@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
+    <link rel="preload" href="fonts/Switzer-Variable.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="style.css">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>LiquidDE (LDE)</title>
@@ -42,6 +43,23 @@
         <ul>
             <li><a href="https://github.com/Marakusa/liquid-glass-kwin-effect-dock-demo">liquid-glass-kwin-effect-dock-demo</a></li>
         </ul>
+    </section>
+
+    <section id="install">
+        <div class="traffic-light">
+            <div class="red"></div>
+            <div class="yellow"></div>
+            <div class="green"></div>
+        </div>
+
+        <h2>Install</h2>
+        <p>You need KDE Plasma 6 on Wayland. The script installs the build dependencies on Arch (CachyOS, EndeavourOS, Manjaro), Fedora and openSUSE Tumbleweed, then builds and installs the dock, Scouter, Liquid Settings and the theme.</p>
+<pre><code>git clone https://github.com/Marakusa/lde.git
+cd lde
+bash install.sh</code></pre>
+        <p>Run it again to update. After a KWin update, rebuild the glass effect:</p>
+<pre><code>bash install.sh --only dock</code></pre>
+        <p>Options, installing by hand and uninstalling: see the <a href="https://github.com/Marakusa/lde#install">install guide</a>.</p>
     </section>
 </body>
 </html>

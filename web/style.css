@@ -1,3 +1,19 @@
+@font-face {
+    font-family: 'Switzer';
+    src: url('fonts/Switzer-Variable.woff2') format('woff2');
+    font-weight: 100 900;
+    font-style: normal;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: 'Switzer';
+    src: url('fonts/Switzer-VariableItalic.woff2') format('woff2');
+    font-weight: 100 900;
+    font-style: italic;
+    font-display: swap;
+}
+
 :root {
     --bg: #090909;
 
@@ -12,7 +28,7 @@ body {
     background-color: var(--bg);
     color: var(--text-color);
     margin: 0;
-    font-family: sans-serif;
+    font-family: 'Switzer', system-ui, sans-serif;
 }
 
 .traffic-light {
@@ -80,4 +96,19 @@ a {
 
 a:hover {
     text-decoration: underline;
+}
+
+pre {
+    background-color: var(--bg);
+    border: 1px solid var(--panel-border);
+    border-radius: 12px;
+    padding: 12px 16px;
+    margin: 12px 0;
+    text-align: left;
+    overflow-x: auto;
+}
+
+code {
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    font-size: 0.9em;
 }
