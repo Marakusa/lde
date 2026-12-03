@@ -117,3 +117,42 @@ code {
 pre a {
     color: inherit;
 }
+
+.logo-link {
+    color: inherit;
+}
+.logo-link:hover {
+    text-decoration: none;
+}
+
+section.legal {
+    text-align: left;
+    padding: 12px 28px 20px;
+    line-height: 1.55;
+}
+section.legal h2 {
+    margin: 28px 0 8px;
+}
+section.legal h3 {
+    margin: 20px 0 6px;
+    font-size: 1.05em;
+}
+section.legal ul {
+    margin: 8px 0;
+}
+section.legal li {
+    list-style: disc;
+    margin: 6px 0 6px 22px;
+}
+section.legal .updated {
+    opacity: 0.6;
+    font-size: 0.9em;
+}
+
+footer {
+    text-align: center;
+    margin: 0 auto 32px;
+    padding: 0 24px;
+    font-size: 0.9em;
+    opacity: 0.8;
+}
